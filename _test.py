@@ -3,7 +3,10 @@ import sys
 
 addon = Path(__file__).resolve().parent
 root = addon.parent
+if not (root / 'LH_Tweaks').exists():
+    root = root.parent
 sys.path.insert(0, str(root / 'LH_Tweaks/.test-runtime'))
+sys.path.insert(0, str(addon / '.test-runtime'))
 from lupa.lua51 import LuaRuntime
 
 lua = LuaRuntime(unpack_returned_tuples=True)
@@ -43,6 +46,9 @@ UIParent=object('Frame');PlayerCastingBarFrame=object('Frame');PlayerCastingBarF
 Enum={PlayerSwingType={MainHand=1,OffHand=2,Ranged=3}}
 C_SwingTimer={};STANDARD_TEXT_FONT='Font';SlashCmdList={}
 now=0;function GetTime() return now end
+function UnitClass() return 'Hunter', 'HUNTER' end
+function UnitAttackSpeed() return 2, nil, 2.8 end
+function UnitRangedDamage() return 2.8 end
 ''')
 lua.execute((addon / 'LH_SwingTimer.lua').read_text(encoding='utf-8'), 'LH_SwingTimer')
 lua.execute('''
@@ -93,6 +99,19 @@ event('PLAYER_SWING',2,Enum.PlayerSwingType.MainHand);assert(not bar.shown)
 event('PLAYER_SWING',2,Enum.PlayerSwingType.Ranged);assert(bar.shown)
 LH_SwingTimer:SetOption('ranged',false);assert(not bar.shown)
 event('ADDON_LOADED','AnotherAddon');assert(not bar.shown)
+LH_SwingTimer:SetOption('ranged',true)
+assert(driver.events.UNIT_SPELLCAST_SUCCEEDED)
+now=20;event('UNIT_SPELLCAST_SUCCEEDED','player','cast',13552)
+assert(bar.shown and orange.shown and bar.value==0)
+tick(21.4);assert(bar.value>.49 and bar.value<.51)
+event('UNIT_SPELLCAST_SUCCEEDED','player','cast',13552)
+assert(bar.value>.49 and bar.value<.51) -- Sting must not reset an active ranged swing.
+event('PLAYER_SWING',3,Enum.PlayerSwingType.Ranged)
+assert(bar.value==0)
+event('WEAPON_SLOT_CHANGED');assert(not bar.shown)
+event('UNIT_SPELLCAST_SUCCEEDED','target','cast',1978);assert(not bar.shown)
+event('UNIT_SPELLCAST_SUCCEEDED','player','cast',999);assert(not bar.shown)
+event('UNIT_SPELLCAST_SUCCEEDED','player','cast',25295);assert(bar.shown)
 ''')
 lua.execute('''
 Settings={};registry={};controls={};notices={}

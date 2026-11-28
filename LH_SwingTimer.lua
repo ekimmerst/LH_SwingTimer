@@ -4,6 +4,8 @@ LH_SwingTimer = Addon
 local driver = CreateFrame("Frame")
 local bar, orange, startMarker, endMarker, remainingText, started, duration, activeType
 local layoutElapsed = 0
+local serpentSting = {[1978] = true, [25295] = true}
+for spellID = 13549, 13555 do serpentSting[spellID] = true end
 
 local function Options()
     LH_SwingTimerDB = type(LH_SwingTimerDB) == "table" and LH_SwingTimerDB or {}
@@ -124,7 +126,18 @@ local function Update(_, elapsed)
     remainingText:SetFormattedText("%.1f", math.max(0, duration * (1 - progress)))
 end
 
-driver:SetScript("OnEvent", function(_, event, swingDuration, swingType)
+local function Start(swingDuration, swingType)
+    started, duration, activeType = GetTime(), swingDuration, swingType
+    if not Layout() then Stop(); return end
+    layoutElapsed = 0
+    bar:SetValue(0)
+    orange:SetValue(0)
+    remainingText:SetFormattedText("%.1f", duration)
+    bar:Show()
+    driver:SetScript("OnUpdate", Update)
+end
+
+driver:SetScript("OnEvent", function(_, event, swingDuration, swingType, spellID)
     if event == "PLAYER_SWING" then
         if not Readable(swingType) then return end
         if swingType ~= Enum.PlayerSwingType.MainHand
@@ -136,15 +149,19 @@ driver:SetScript("OnEvent", function(_, event, swingDuration, swingType)
             Stop()
             return
         end
-        started, duration = GetTime(), swingDuration
-        activeType = swingType
-        if not Layout() then Stop(); return end
-        layoutElapsed = 0
-        bar:SetValue(0)
-        orange:SetValue(0)
-        remainingText:SetFormattedText("%.1f", duration)
-        bar:Show()
-        driver:SetScript("OnUpdate", Update)
+        Start(swingDuration, swingType)
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if swingDuration ~= "player" or not Readable(spellID) or not serpentSting[spellID]
+            or not Options().enabled or not Options().ranged
+            or activeType == Enum.PlayerSwingType.Ranged then return end
+        local _, _, rangedSpeed = UnitAttackSpeed("player")
+        if not Readable(rangedSpeed) or type(rangedSpeed) ~= "number" or rangedSpeed <= 0 then
+            if not UnitRangedDamage then return end
+            rangedSpeed = select(1, UnitRangedDamage("player"))
+        end
+        if Readable(rangedSpeed) and type(rangedSpeed) == "number" and rangedSpeed > 0 then
+            Start(rangedSpeed, Enum.PlayerSwingType.Ranged)
+        end
     elseif event == "ADDON_LOADED" then
         if swingDuration == addonName then Options() end
     elseif event == "WEAPON_SLOT_CHANGED" then
@@ -163,6 +180,8 @@ driver:RegisterEvent("ADDON_LOADED")
 if C_SwingTimer and Enum and Enum.PlayerSwingType then
     driver:RegisterEvent("PLAYER_SWING")
     driver:RegisterEvent("WEAPON_SLOT_CHANGED")
+    local _, class = UnitClass("player")
+    if class == "HUNTER" then driver:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED") end
 end
 
 SLASH_LH_SWINGTIMER1 = "/lh_swingtimer"
